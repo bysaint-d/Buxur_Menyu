@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f6ead8;
+  --ink: #2b1d12;
+  --muted: #6c5f51;
+  --surface: #f9f0e4;
+  --brand: #7a4a24;
+  --line: #ead9c4;
+  --soft: #f3e4d2;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-surface: var(--surface);
+  --color-brand: var(--brand);
+  --color-line: var(--line);
+  --color-soft: var(--soft);
+  --font-sans: var(--font-inter);
+  --font-serif: var(--font-serif);
+}
+
+html, body { background: var(--bg); color: var(--ink); overflow-x: clip; }
+body { font-family: var(--font-inter), Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.45; }
+.site h1, .site h2, html[data-type="serif"] h1, html[data-type="serif"] h2 { font-family: var(--font-serif), Georgia, serif; font-weight: 500; letter-spacing: -0.02em; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+
+.guest { width: min(100%, 420px); margin-inline: auto; }
+.card, .tile {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 15px;
+  box-shadow: 0 1px 2px rgb(43 29 18 / 0.06), 0 12px 28px -18px rgb(43 29 18 / 0.22);
+  transition: border-color 180ms ease, transform 180ms ease;
+}
+.tile:hover { border-color: color-mix(in srgb, var(--brand) 40%, var(--line)); }
+.tile:active { transform: scale(0.985); }
+.btn { min-height: 44px; border-radius: 11px; padding-inline: 16px; font-weight: 600; font-size: 14px; }
+.btn-brand {
+  background: var(--brand);
+  color: white;
+  box-shadow: 0 18px 40px -24px rgb(43 29 18 / 0.45);
+}
+.btn-brand:disabled { opacity: 0.45; }
+.field {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding-inline: 14px;
+  color: var(--ink);
+}
+.stamp {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 1.5px dashed #c4a27a;
+  display: grid;
+  place-items: center;
+  color: #c4a27a;
+  font-size: 13px;
+}
+.stamp.on { border-style: solid; background: var(--brand); color: white; border-color: var(--brand); }
+.rise { animation: rise 220ms ease; }
+@keyframes rise { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
