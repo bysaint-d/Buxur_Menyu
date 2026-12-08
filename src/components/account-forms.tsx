@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { requestPasswordReset, requestRedemption, signIn, signUpCustomer, updateProfile } from "@/lib/actions/guest";
+import { ensureCustomerProfile, requestPasswordReset, requestRedemption, signIn, signInWithGoogle, signUpCustomer, updateProfile } from "@/lib/actions/guest";
 import { useSite } from "@/components/site";
 
 export function AuthForms() {
@@ -59,8 +59,31 @@ export function AuthForms() {
           setMessage(result.ok ? result.message : result.error);
         }}>{site.t("reset")}</button>
       ) : null}
+      <button className="btn w-full border border-line bg-white/60" type="button" onClick={async () => {
+        setPending(true); setMessage(null);
+        const result = await signInWithGoogle();
+        if (result && !result.ok) { setMessage(result.error); setPending(false); }
+      }}>Google ilə davam et</button>
     </form>
   );
+}
+
+export function CustomerSetupForm({ initialName = "" }: { initialName?: string }) {
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  return <form className="grid gap-3" onSubmit={async (event) => {
+    event.preventDefault(); setPending(true); setMessage(null);
+    const form = new FormData(event.currentTarget);
+    const result = await ensureCustomerProfile({ name: String(form.get("name") ?? ""), phone: String(form.get("phone") ?? "") });
+    if (result && !result.ok) { setMessage(result.error); setPending(false); }
+  }}>
+    <h2 className="font-serif text-2xl">Kartınızı yaradaq</h2>
+    <p className="text-sm text-muted">Ad və telefon nömrənizi qeyd edin; loyallıq kartı hesabınıza bağlanacaq.</p>
+    <label className="text-sm">Adınız<input className="field mt-1" name="name" minLength={2} maxLength={80} defaultValue={initialName} required /></label>
+    <label className="text-sm">Telefon<input className="field mt-1" name="phone" type="tel" inputMode="tel" autoComplete="tel" required /></label>
+    {message ? <p className="text-sm text-brand" role="alert">{message}</p> : null}
+    <button className="btn btn-brand" type="submit" disabled={pending}>{pending ? "Yoxlanılır…" : "Kartımı yarat"}</button>
+  </form>;
 }
 
 export function ProfileForm({ name, phone }: { name: string; phone: string }) {

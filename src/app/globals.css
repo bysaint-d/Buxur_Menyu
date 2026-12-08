@@ -65,6 +65,8 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
   font-size: 13px;
 }
 .stamp.on { border-style: solid; background: var(--brand); color: white; border-color: var(--brand); }
+.club-stamp { width: auto; height: auto; aspect-ratio: 1; border-color: #b89e6a; color: #9c8352; background: #f8f4eb; }
+.club-stamp.on { color: #f7f1e7; border-color: #9b7b40; background: #9b7b40; box-shadow: inset 0 0 0 3px #f7f1e7, inset 0 0 0 4px #9b7b40; }
 .rise { animation: rise 220ms ease; }
 @keyframes rise { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
 

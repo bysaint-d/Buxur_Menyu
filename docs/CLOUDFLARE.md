@@ -1,13 +1,24 @@
-# Cloudflare preview
+# Cloudflare deployment status
 
-`chaimood.pages.dev` and `miyav.pages.dev` were not modified.
+The project is `buxur-dev`. Its current Pages production URL, `https://buxur-dev.pages.dev`, returned HTTP 404 during this review. The latest available deployment preview URL also returned HTTP 404. Neither `chaimood.pages.dev` nor `miyav.pages.dev` was changed.
 
-The public preview is https://buxur-dev.pages.dev.
+## Current state
 
-The app is an OpenNext bundle. Pages cannot run the Durable Object exports in that bundle, so the deploy copies `.open-next` into `pages-out` and removes those three exports from `_worker.js` before `wrangler pages deploy`. Static files, including `public/menu`, are served from the Pages asset directory.
+This application uses server-rendered Next.js routes and Supabase auth, so it needs a full-stack runtime. Cloudflare's supported OpenNext path deploys to Workers. Cloudflare Pages' Next.js guide supports static exports, which do not provide the server features this app uses. The local `preview:pages` command builds an experimental compatibility output for inspection; it is not a supported production deployment route.
 
-`wrangler.jsonc` is the Worker config. `wrangler pages deploy` ignores it because it has no `pages_build_output_dir`, and `npm run deploy:cf` would target that Worker. Production stays on the Pages project `buxur-dev`.
+The Cloudflare Pages project is Git-connected. Cloudflare does not allow a Git-integrated project to switch to Direct Upload. The current checkout has no Git commit or remote, so there is no repository path available here to update the Pages source. Do not run the former `deploy:cf` command: it would target a Worker, not the existing Pages project. No production deployment was made.
 
-Pages production variables are `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `NEXT_PUBLIC_SITE_URL`. `SUPABASE_SERVICE_ROLE_KEY` is not set: the local value is empty, and it must stay a server secret, never a `NEXT_PUBLIC_` variable. Staff creation from Personal needs that secret later.
+To publish this full-stack app, connect a Git repository to a Cloudflare Workers project using OpenNext and configure its build/deploy pipeline, then point the production hostname at that Worker. Alternatively, create a separate Pages project only if the application is changed to a static export and its server-side features are redesigned. Keep the existing Pages project untouched until the replacement is verified.
 
-A Workers deploy still needs a workers.dev subdomain at https://dash.cloudflare.com/e9e3b91f7b2d9f2b03e5ab98fb3f60bf/workers/onboarding. The Pages URL above does not depend on that.
+## Environment variables
+
+The runtime needs `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `NEXT_PUBLIC_SITE_URL`. `SUPABASE_SERVICE_ROLE_KEY` is required for server-side staff creation and test-user provisioning. Store it as a server secret; never expose it as a `NEXT_PUBLIC_` variable or commit it. The local value was empty during this review.
+
+## Local preview
+
+```bash
+npm run preview:cf
+npm run preview:pages
+```
+
+`preview:cf` runs the OpenNext Worker preview. `preview:pages` produces the experimental Pages compatibility bundle and serves it locally for route/layout checks. Neither command deploys production.

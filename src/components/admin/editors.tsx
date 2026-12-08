@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
-  addCategory, addProduct, addVariant, blockDate, blockSlot, createStaffAccount, deleteCategory,
+  addCategory, addProduct, addVariant, adjustStamps, blockDate, blockSlot, createStaffAccount, deleteCategory,
   deleteProduct, moveProduct, placeCategory, placeProduct, removeGallery, restoreDefaultSettings, saveCampaign, saveCategory,
   saveProduct, saveReservationSettings, saveSettings, saveTranslation, setImageFocus, setImageStatus, setOrderStatus,
-  setProductsAvailable, setReservationStatus, setStaffActive, unblockDate, unblockSlot, uploadImage, reverseStamp,
+  setProductsAvailable, setReservationStatus, setStaffActive, unblockDate, unblockSlot, uploadImage, uploadCampaignReward, reverseStamp,
 } from "@/lib/actions/manage";
 import { translationRows } from "@/lib/i18n";
 import { defaultColors } from "@/lib/defaults";
@@ -233,9 +234,11 @@ const orderStatuses = ["pending", "accepted", "preparing", "ready", "completed",
 const reservationStatuses = ["pending", "confirmed", "rejected", "cancelled", "arrived", "completed", "no_show"];
 
 export function OrderBoard({ orders }: { orders: { id: number; public_code: string; customer_name: string; phone: string; order_type: string; table_number: string | null; notes: string | null; status: string; total: number; created_at: string; items: { name_snapshot: string; variant_snapshot: string | null; quantity: number; line_total: number }[] }[] }) {
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [date, setDate] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  useEffect(() => { const timer = window.setInterval(() => router.refresh(), 15000); return () => window.clearInterval(timer); }, [router]);
   const rows = orders.filter((order) => {
     const text = `${order.public_code} ${order.customer_name} ${order.phone}`.toLocaleLowerCase("az");
     const matches = text.includes(query.trim().toLocaleLowerCase("az"));
@@ -244,7 +247,7 @@ export function OrderBoard({ orders }: { orders: { id: number; public_code: stri
   });
   return (
     <div className="grid gap-3">
-      <div className="flex gap-2"><input className="field" placeholder="Axtar" value={query} onChange={(event) => setQuery(event.target.value)} /><input className="field" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></div>
+      <div className="flex flex-wrap gap-2"><input className="field min-w-36 flex-1" placeholder="Axtar" value={query} onChange={(event) => setQuery(event.target.value)} /><input className="field w-auto" type="date" value={date} onChange={(event) => setDate(event.target.value)} /><button className="btn" type="button" onClick={() => router.refresh()}>Yenilə</button><span className="self-center text-xs text-muted">Avtomatik yenilənir · 15 san.</span></div>
       <Note text={message} />
       {rows.map((order) => (
         <article key={order.id} className="card p-3 text-sm">
@@ -496,7 +499,7 @@ export function ReservationSettingsForm({ value }: { value: { duration_minutes: 
 
 export function CampaignEditor({ campaigns }: { campaigns: Record<string, unknown>[] }) {
   const [message, setMessage] = useState<string | null>(null);
-  const blank: Record<string, unknown> = { title: "", description: "", stamps_required: 8, min_purchase: 0, stamps_per_qualifying: 1, award_mode: "per_purchase", max_stamps_per_transaction: 1, reward_title: "", reward_description: "", reward_valid_days: 30, starts_on: "", ends_on: "", is_active: false, is_example: false, eligible_category_ids: [] };
+  const blank: Record<string, unknown> = { title: "", description: "", stamps_required: 10, min_purchase: 0, stamps_per_qualifying: 1, award_mode: "per_purchase", max_stamps_per_transaction: 1, reward_title: "", reward_description: "", reward_valid_days: 30, starts_on: "", ends_on: "", is_active: false, is_example: false, eligible_category_ids: [] };
   return (
     <div className="grid gap-4">
       <p className="text-sm text-muted">Nümunə kampaniya real qayda deyil. Onu aktiv etsəniz, başlığında Nümunə qalır.</p>
@@ -523,12 +526,19 @@ export function CampaignEditor({ campaigns }: { campaigns: Record<string, unknow
             is_example: Boolean(campaign.is_example),
             eligible_category_ids: String(form.get("categories") ?? "").split(",").map((item) => Number(item.trim())).filter((item) => item > 0),
           });
-          setMessage(result.ok ? "Kampaniya saxlanıldı." : result.error);
+          if (!result.ok) { setMessage(result.error); return; }
+          const image = form.get("reward_image");
+          if (image instanceof File && image.size > 0) {
+            const upload = new FormData(); upload.set("file", image); upload.set("campaignId", String(result.id));
+            const uploaded = await uploadCampaignReward(upload);
+            setMessage(uploaded.ok ? "Kampaniya və mükafat şəkli saxlanıldı." : `Kampaniya saxlanıldı. Şəkil yüklənmədi: ${uploaded.error}`);
+          } else setMessage("Kampaniya saxlanıldı.");
         }}>
+          {typeof campaign.reward_image_url === "string" ? <img src={campaign.reward_image_url} alt="Mükafat" className="h-24 w-32 rounded-lg object-cover" /> : null}
           <input className="field" name="title" defaultValue={String(campaign.title ?? "")} placeholder="Başlıq" required />
           <textarea className="field py-2" name="description" defaultValue={String(campaign.description ?? "")} />
           <div className="grid grid-cols-2 gap-2">
-            <input className="field" name="stamps_required" type="number" defaultValue={Number(campaign.stamps_required ?? 8)} />
+            <input className="field" name="stamps_required" type="number" min={1} max={50} defaultValue={Number(campaign.stamps_required ?? 10)} />
             <input className="field" name="min_purchase" type="number" step="0.01" defaultValue={Number(campaign.min_purchase ?? 0)} />
             <input className="field" name="stamps_per_qualifying" type="number" defaultValue={Number(campaign.stamps_per_qualifying ?? 1)} />
             <input className="field" name="max_stamps_per_transaction" type="number" defaultValue={Number(campaign.max_stamps_per_transaction ?? 1)} />
@@ -539,6 +549,7 @@ export function CampaignEditor({ campaigns }: { campaigns: Record<string, unknow
           </select>
           <input className="field" name="reward_title" defaultValue={String(campaign.reward_title ?? "")} placeholder="Mükafat" required />
           <textarea className="field py-2" name="reward_description" defaultValue={String(campaign.reward_description ?? "")} />
+          <label className="text-sm">Mükafat şəkli<input className="field mt-1" name="reward_image" type="file" accept="image/jpeg,image/png,image/webp,image/avif" /></label>
           <input className="field" name="reward_valid_days" type="number" defaultValue={Number(campaign.reward_valid_days ?? 30)} />
           <input className="field" name="starts_on" type="date" defaultValue={String(campaign.starts_on ?? "")} />
           <input className="field" name="ends_on" type="date" defaultValue={String(campaign.ends_on ?? "")} />
@@ -550,6 +561,35 @@ export function CampaignEditor({ campaigns }: { campaigns: Record<string, unknow
       ))}
     </div>
   );
+}
+
+export function StampManagement({ cards, transactions, rewards }: {
+  cards: { id: number; code: string; balance: number; name: string; phone: string }[];
+  transactions: { id: number; card_id: number; stamps: number; reason: string; created_at: string }[];
+  rewards: { id: number; card_id: number; title: string; status: string; expires_at: string | null }[];
+}) {
+  const [message, setMessage] = useState<string | null>(null);
+  const [cardId, setCardId] = useState(cards[0]?.id ?? 0);
+  const card = cards.find((item) => item.id === cardId);
+  const history = transactions.filter((item) => item.card_id === cardId);
+  const cardRewards = rewards.filter((item) => item.card_id === cardId);
+  return <div className="grid gap-5">
+    <form className="card grid gap-3 p-4" onSubmit={async (event) => {
+      event.preventDefault(); const form = new FormData(event.currentTarget);
+      const amount = Number(form.get("amount"));
+      const result = await adjustStamps({ code: card?.code ?? "", amount, reason: String(form.get("reason") ?? ""), idempotencyKey: crypto.randomUUID() });
+      setMessage(result.ok ? `Düzəliş saxlanıldı. Yeni balans: ${(result.data as { stamp_balance?: number })?.stamp_balance ?? "—"}` : result.error);
+      if (result.ok) event.currentTarget.reset();
+    }}>
+      <h2 className="text-lg">Manual ştamp düzəlişi</h2>
+      <label className="text-sm">Müştəri kartı<select className="field mt-1" value={cardId} onChange={(e) => setCardId(Number(e.target.value))}>{cards.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.phone} · {item.balance} ştamp</option>)}</select></label>
+      <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Ştamp (+ əlavə et, − çıxart)<input className="field mt-1" name="amount" type="number" min={-20} max={20} required /></label><label className="text-sm">Audit səbəbi<input className="field mt-1" name="reason" minLength={3} maxLength={300} required /></label></div>
+      <p className="text-xs text-muted">Hazırkı balans: {card?.balance ?? 0}. Düzəliş geri qaytarılmır; səbəb və icraçı audit jurnalında saxlanır.</p>
+      {message ? <Note text={message} /> : null}<button className="btn btn-brand" type="submit" disabled={!card}>Düzəlişi saxla</button>
+    </form>
+    <section className="card p-4"><h2 className="text-lg">Müştəri tarixçəsi</h2>{history.length ? <ul className="mt-2 divide-y divide-line text-sm">{history.map((item) => <li key={item.id} className="flex flex-wrap justify-between gap-2 py-2"><span>{new Date(item.created_at).toLocaleString("az-AZ", { timeZone: "Asia/Baku" })} · {item.reason}</span><strong>{item.stamps > 0 ? "+" : ""}{item.stamps}</strong></li>)}</ul> : <p className="mt-2 text-sm text-muted">Hələ ştamp əməliyyatı yoxdur.</p>}</section>
+    <section className="card p-4"><h2 className="text-lg">Mükafatlar</h2>{cardRewards.length ? <ul className="mt-2 divide-y divide-line text-sm">{cardRewards.map((reward) => <li key={reward.id} className="flex flex-wrap justify-between gap-2 py-2"><span>{reward.title}{reward.expires_at ? ` · ${new Date(reward.expires_at).toLocaleDateString("az-AZ")}` : ""}</span><strong>{reward.status === "redemption_pending" ? "Təsdiq gözləyir" : reward.status}</strong></li>)}</ul> : <p className="mt-2 text-sm text-muted">Bu kartda mükafat yoxdur.</p>}</section>
+  </div>;
 }
 
 export function StaffEditor({ staff }: { staff: { id: number; name: string; role: "owner" | "manager" | "staff"; is_active: boolean }[] }) {

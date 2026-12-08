@@ -161,6 +161,28 @@ export async function signIn(input: { email: string; password: string; next?: st
   redirect(afterLogin(input.next));
 }
 
+export async function signInWithGoogle() {
+  const { lang, supabase, error } = await db();
+  if (!supabase) return { ok: false as const, error: error ?? translate(lang, "db_needed") };
+  const { data, error: authError } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: `${siteOrigin()}/auth/callback?next=/hesab` },
+  });
+  if (authError || !data.url) return { ok: false as const, error: authError?.message ?? "Google girişini başlatmaq mümkün olmadı." };
+  redirect(data.url);
+}
+
+export async function ensureCustomerProfile(input: { name: string; phone: string }) {
+  const { lang, supabase, error } = await db();
+  if (!supabase) return { ok: false as const, error: error ?? translate(lang, "db_needed") };
+  if (input.name.trim().length < 2 || input.phone.replace(/\D/g, "").length < 7) return { ok: false as const, error: "Ad və düzgün telefon nömrəsi daxil edin." };
+  const { error: rpcError } = await supabase.rpc("v3_buxur_ensure_customer", { p_name: input.name.trim(), p_phone: input.phone.trim() });
+  if (rpcError) return { ok: false as const, error: mapError(rpcError.message, lang) };
+  revalidatePath("/hesab");
+  revalidatePath("/loyalliq");
+  redirect("/loyalliq");
+}
+
 export async function requestPasswordReset(email: string) {
   const { lang, supabase, error } = await db();
   if (!supabase) return { ok: false as const, error: error ?? translate(lang, "db_needed") };

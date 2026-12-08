@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import QRCode from "qrcode";
-import { AuthForms, ProfileForm, RedeemButton } from "@/components/account-forms";
+import { AuthForms, CustomerSetupForm, ProfileForm, RedeemButton } from "@/components/account-forms";
 import { BackHeader } from "@/components/back-header";
 import { signOut } from "@/lib/actions/guest";
 import { loadPublic, sessionUser } from "@/lib/data";
@@ -8,6 +8,7 @@ import { translate } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Hesab" };
+const orderStatus = (status: string) => ({ pending: "Yeni", accepted: "Qəbul edildi", preparing: "Hazırlanır", ready: "Hazırdır", completed: "Tamamlandı", rejected: "Ləğv edildi", cancelled: "Ləğv edildi" }[status] ?? status);
 
 export default async function AccountPage() {
   const [pub, user] = await Promise.all([loadPublic(), sessionUser()]);
@@ -18,9 +19,14 @@ export default async function AccountPage() {
   }
   const { data: customer } = await supabase.from("v3_buxur_customers").select("id,name,phone,email").eq("user_id", user.id).maybeSingle();
   if (!customer) {
-    return <div><BackHeader name={pub.settings.name} title={t("account")} /><div className="px-4 pt-4"><div className="tile p-4"><AuthForms /></div></div></div>;
+    return <div><BackHeader name={pub.settings.name} title={t("account")} /><div className="px-4 pt-4"><div className="tile p-4">{user ? <CustomerSetupForm /> : <AuthForms />}</div></div></div>;
   }
   const { data: card } = await supabase.from("v3_buxur_loyalty_cards").select("id,public_code,stamp_balance").eq("customer_id", customer.id).maybeSingle();
+  const { data: orders } = await supabase.from("v3_buxur_orders").select("id,public_code,status,total,created_at").eq("customer_id", customer.id).order("created_at", { ascending: false }).limit(50);
+  const orderIds = (orders ?? []).map((order) => order.id);
+  const { data: orderItems } = orderIds.length
+    ? await supabase.from("v3_buxur_order_items").select("order_id,name_snapshot,variant_snapshot,quantity,line_total").in("order_id", orderIds)
+    : { data: [] };
   const { data: rewards } = card
     ? await supabase.from("v3_buxur_rewards").select("id,title,description,status,expires_at,redemption_token").eq("card_id", card.id).order("id", { ascending: false })
     : { data: [] };
@@ -67,6 +73,10 @@ export default async function AccountPage() {
         </section>
       ) : null}
       <ProfileForm name={customer.name} phone={customer.phone} />
+      <section>
+        <h2 className="font-serif text-2xl">Sifariş tarixçəsi</h2>
+        {orders?.length ? <ul className="mt-3 grid gap-3">{orders.map((order) => <li key={order.id} className="tile p-4"><div className="flex flex-wrap justify-between gap-2"><p className="font-medium">#{order.public_code}</p><p className="text-sm text-muted">{new Date(order.created_at).toLocaleString("az-AZ", { timeZone: "Asia/Baku", dateStyle: "medium", timeStyle: "short" })}</p></div><ul className="mt-2 space-y-1 text-sm text-muted">{(orderItems ?? []).filter((item) => item.order_id === order.id).map((item, index) => <li key={`${order.id}-${index}`}>{item.quantity} × {item.name_snapshot}{item.variant_snapshot ? ` · ${item.variant_snapshot}` : ""} · {Number(item.line_total).toFixed(2)} AZN</li>)}</ul><div className="mt-3 flex justify-between border-t border-line pt-2 text-sm"><span>{orderStatus(order.status)}</span><strong>{Number(order.total).toFixed(2)} AZN</strong></div></li>)}</ul> : <p className="mt-3 rounded-xl bg-[#f1e9dc] p-4 text-sm text-muted">Hələ hesabınızla əlaqəli sifariş yoxdur.</p>}
+      </section>
       <section>
         <h2 className="text-xl">{t("reward")}</h2>
         <ul className="mt-3 grid gap-3">

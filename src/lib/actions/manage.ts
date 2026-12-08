@@ -76,6 +76,22 @@ export async function reverseStamp(input: { id: number; reason: string; idempote
   return { ok: true as const, data };
 }
 
+export async function adjustStamps(input: { code: string; amount: number; reason: string; idempotencyKey: string }) {
+  const auth = await gate("manager");
+  if ("error" in auth) return fail(auth.error);
+  const code = input.code.trim().toLowerCase();
+  const reason = input.reason.trim();
+  if (!/^[a-f0-9]{32}$/.test(code)) return fail("Kart kodu düzgün deyil.");
+  if (!Number.isInteger(input.amount) || input.amount === 0 || Math.abs(input.amount) > 20) return fail("Düzəliş -20 ilə 20 ştamp arasında olmalıdır.");
+  if (reason.length < 3 || reason.length > 300) return fail("Səbəbi ən azı 3 simvolla qeyd edin.");
+  const { data, error } = await auth.supabase.rpc("v3_buxur_adjust_stamps", {
+    p: { code, amount: input.amount, reason, idempotency_key: input.idempotencyKey },
+  });
+  if (error) return fail(mapError(error.message, auth.lang));
+  refresh();
+  return { ok: true as const, data };
+}
+
 export async function setOrderStatus(input: { id: number; status: string; notes: string | null }) {
   const auth = await gate("staff");
   if ("error" in auth) return fail(auth.error);
@@ -522,12 +538,36 @@ export async function saveCampaign(input: Record<string, unknown> & { id?: numbe
     if (clearError) return fail(clearError.message);
   }
   const query = input.id
-    ? auth.supabase.from("v3_buxur_loyalty_campaigns").update(row).eq("id", input.id)
-    : auth.supabase.from("v3_buxur_loyalty_campaigns").insert(row);
-  const { error } = await query;
+    ? auth.supabase.from("v3_buxur_loyalty_campaigns").update(row).eq("id", input.id).select("id").single()
+    : auth.supabase.from("v3_buxur_loyalty_campaigns").insert(row).select("id").single();
+  const { data, error } = await query;
   if (error) return fail(error.message);
   refresh();
-  return { ok: true as const };
+  return { ok: true as const, id: data.id as number };
+}
+
+export async function uploadCampaignReward(formData: FormData) {
+  const auth = await gate("manager");
+  if ("error" in auth) return fail(auth.error);
+  const file = formData.get("file");
+  const campaignId = Number(formData.get("campaignId"));
+  if (!Number.isInteger(campaignId) || campaignId < 1) return fail("Əvvəl kampaniyanı saxlayın.");
+  if (!(file instanceof File) || file.size === 0) return fail("Şəkil seçilməyib.");
+  if (file.size > 5_000_000) return fail("Fayl 5 MB-dan böyükdür.");
+  if (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type)) return fail("Yalnız JPEG, PNG, WEBP və ya AVIF.");
+  const ext = file.type.split("/")[1] === "jpeg" ? "jpg" : file.type.split("/")[1];
+  const path = `rewards/campaign-${campaignId}-${crypto.randomUUID()}.${ext}`;
+  const { error: uploadError } = await auth.supabase.storage.from("v3-buxur-assets").upload(path, new Uint8Array(await file.arrayBuffer()), { contentType: file.type, upsert: false });
+  if (uploadError) return fail(uploadError.message);
+  const { data: campaign } = await auth.supabase.from("v3_buxur_loyalty_campaigns").select("reward_image_path").eq("id", campaignId).maybeSingle();
+  const { error } = await auth.supabase.from("v3_buxur_loyalty_campaigns").update({ reward_image_path: path }).eq("id", campaignId);
+  if (error) {
+    await auth.supabase.storage.from("v3-buxur-assets").remove([path]);
+    return fail(error.message);
+  }
+  if (campaign?.reward_image_path) await auth.supabase.storage.from("v3-buxur-assets").remove([campaign.reward_image_path]);
+  refresh();
+  return { ok: true as const, path };
 }
 
 export async function saveTranslation(input: { key: string; az: string; en: string; ru: string }) {

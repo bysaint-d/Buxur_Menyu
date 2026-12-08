@@ -6,6 +6,7 @@ import { myStaff, sessionUser } from "@/lib/data";
 const links = [
   ["", "Panel", "staff"],
   ["stamp", "Ştamp skaneri", "staff"],
+  ["stamp-management", "Stamp Management", "manager"],
   ["sifarisler", "Sifarişlər", "staff"],
   ["rezervasiyalar", "Rezervasiyalar", "staff"],
   ["menu", "Menyu", "manager"],

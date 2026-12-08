@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { StampScanner } from "@/components/admin/scanner";
 import {
-  BrandUpload, CampaignEditor, GalleryEditor, MenuEditor, OrderBoard, RemoveGalleryButton,
+  BrandUpload, CampaignEditor, GalleryEditor, MenuEditor, OrderBoard, RemoveGalleryButton, StampManagement,
   ReservationBoard, ReservationSettingsForm, ReverseForm, SettingsEditor, StaffEditor, TranslationEditor,
 } from "@/components/admin/editors";
 import reviewImages from "@/data/menu-images.json";
@@ -26,6 +26,22 @@ export default async function AdminSection({ params }: { params: Promise<{ secti
   if (section === "stamp") {
     const { data } = await supabase.from("v3_buxur_categories").select("id,name_az").order("sort");
     return <div><h1 className="mb-4 text-2xl">Ştamp skaneri</h1><StampScanner categories={(data ?? []).map((item) => ({ id: item.id, name: item.name_az }))} /></div>;
+  }
+
+  if (section === "stamp-management") {
+    const [cardsResult, txResult, rewardResult] = await Promise.all([
+      supabase.from("v3_buxur_loyalty_cards").select("id,public_code,stamp_balance,v3_buxur_customers(name,phone)").order("id", { ascending: false }),
+      supabase.from("v3_buxur_stamp_transactions").select("id,card_id,stamps,reason,created_at").order("created_at", { ascending: false }).limit(300),
+      supabase.from("v3_buxur_rewards").select("id,card_id,title,status,expires_at").order("id", { ascending: false }).limit(300),
+    ]);
+    const error = cardsResult.error || txResult.error || rewardResult.error;
+    if (error) return <p role="alert">{error.message}</p>;
+    const cards = (cardsResult.data ?? []).map((row) => {
+      const customer = row.v3_buxur_customers as { name: string; phone: string } | { name: string; phone: string }[] | null;
+      const value = Array.isArray(customer) ? customer[0] : customer;
+      return { id: row.id, code: row.public_code, balance: row.stamp_balance, name: value?.name ?? "Müştəri", phone: value?.phone ?? "" };
+    });
+    return <div className="grid gap-4"><header><h1 className="text-2xl">Stamp Management</h1><p className="mt-1 text-sm text-muted">{cards.length} loyallıq kartı · manual düzəlişlər audit olunur.</p></header><StampManagement cards={cards} transactions={txResult.data ?? []} rewards={rewardResult.data ?? []} /></div>;
   }
 
   if (section === "menu") {
@@ -124,7 +140,7 @@ export default async function AdminSection({ params }: { params: Promise<{ secti
     return (
       <div className="grid gap-6">
         <h1 className="text-2xl">Kampaniyalar</h1>
-        <CampaignEditor campaigns={data ?? []} />
+        <CampaignEditor campaigns={(data ?? []).map((campaign) => ({ ...campaign, reward_image_url: assetUrl(campaign.reward_image_path) }))} />
         <h2 className="text-lg">Son ştamplar</h2>
         <ul className="text-sm">{(stamps.data ?? []).map((row) => <li key={row.id} className="border-b border-line py-2">{row.stamps} · {row.reason} · {new Date(row.created_at).toLocaleString("az-AZ")}{staff.role !== "staff" ? <ReverseForm id={row.id} /> : null}</li>)}</ul>
       </div>
